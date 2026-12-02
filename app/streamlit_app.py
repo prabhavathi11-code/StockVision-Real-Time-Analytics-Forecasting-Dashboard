@@ -4,7 +4,7 @@ import streamlit as st
 import requests
 import pandas as pd
 import plotly.graph_objects as go
-from datetime import datetime
+from datetime import datetime, timezone
 from streamlit_autorefresh import st_autorefresh
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_squared_error, r2_score
@@ -41,8 +41,15 @@ CSV_OUTPUT = "live_stock_data.csv"    # latest quote output
 # ----------------- HELPERS -----------------
 def get_quote(symbol="AAPL"):
     """Fetch latest quote (GLOBAL_QUOTE) and save one-row CSV."""
+    if not API_KEY:
+        st.error("❌ ALPHA_VANTAGE_API_KEY is missing. Set it in app/.env or .env.")
+        return None
     url = f"https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol={symbol}&apikey={API_KEY}"
-    resp = requests.get(url).json()
+    try:
+        resp = requests.get(url, timeout=15).json()
+    except Exception as exc:
+        st.error(f"❌ Network or API error: {exc}")
+        return None
     if "Note" in resp:
         st.warning("⚠️ API limit reached — wait a minute and try again.")
         return None
@@ -67,7 +74,7 @@ def get_quote(symbol="AAPL"):
         "Change": flt(q.get("09. change")),
         "Change Percent": q.get("10. change percent") or "0%",
         "Volume": iint(q.get("06. volume")),
-        "Timestamp": datetime.utcnow().isoformat()
+        "Timestamp": datetime.now(timezone.utc).isoformat()
     }
     pd.DataFrame([data]).to_csv(CSV_OUTPUT, index=False)
     return pd.DataFrame([data])
@@ -587,7 +594,7 @@ elif page == "Historical Analytics":
 
                             df_fore = pd.DataFrame({
                                 "Date": future_dates,
-                                "ARIMA_Forecast": forecast
+                                "ARIMA_Forecast": np.asarray(forecast)
                             })
 
                             # ----------- PLOT -----------
